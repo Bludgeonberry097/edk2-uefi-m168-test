@@ -15,6 +15,7 @@
 [LibraryClasses]
   UefiDriverEntryPoint
   UefiBootServicesTableLib
+  UefiRuntimeServicesTableLib
   DebugLib
   IoLib
   TimerLib

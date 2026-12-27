@@ -13,6 +13,7 @@
 #include <Library/IoLib.h>
 #include <Library/TimerLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
 #include "M168Log.h"
 
 #define AON_EIC      0x40210000UL
@@ -52,8 +53,69 @@ STATIC VOID PmicWrite (UINT32 Reg, UINT16 Val)
   MmioWrite32 (Reg, Val);
 }
 
+// Сброс через watchdog PMIC, как в ядре (drivers/spi/spi-sprd-adi.c).
+// Смещения из мейнлайна для SC2731, на SC2721 не проверены.
+#define PMIC_BASE      0x41808000U
+#define PMIC_WDG_LOAD  (PMIC_BASE + 0x80)
+#define PMIC_WDG_LOADH (PMIC_BASE + 0x84)
+#define PMIC_WDG_CTRL  (PMIC_BASE + 0x88)
+#define PMIC_WDG_LOCK  (PMIC_BASE + 0xA0)
+#define PMIC_MODULE_EN (PMIC_BASE + 0xC08)
+#define PMIC_CLK_EN    (PMIC_BASE + 0xC18)
+#define PMIC_RST_STS   (PMIC_BASE + 0xEE8)
+
+STATIC EFI_RESET_SYSTEM  mOldReset;
+
+STATIC VOID PmicSet (UINT32 Reg, UINT16 Bits)
+{
+  UINT16 Val = PmicRead (Reg);
+
+  if (Val != 0xFFFF) {          // таймаут чтения: не пишем мусор в PMIC
+    PmicWrite (Reg, Val | Bits);
+  }
+}
+
+STATIC VOID EFIAPI M168Reset (EFI_RESET_TYPE Type, EFI_STATUS Status, UINTN Size, VOID *Data)
+{
+  if (Type != EfiResetShutdown) {
+    DEBUG ((DEBUG_WARN, "[M168] reset via PMIC watchdog\n"));
+    gBS->RaiseTPL (TPL_HIGH_LEVEL);
+    PmicSet (PMIC_RST_STS, 0x40);                 // обычная перезагрузка
+    PmicSet (PMIC_MODULE_EN, BIT2);
+    PmicSet (PMIC_CLK_EN, BIT2);
+    PmicWrite (PMIC_WDG_LOCK, 0xE551);
+    PmicSet (PMIC_WDG_CTRL, BIT2);                // разрешить новую загрузку таймера
+    PmicWrite (PMIC_WDG_LOAD, (50 * 32768) / 1000);
+    PmicWrite (PMIC_WDG_LOADH, 0);
+    PmicSet (PMIC_WDG_CTRL, BIT1 | BIT3);         // пуск + сброс
+    MicroSecondDelay (1000000);
+  }
+  mOldReset (Type, Status, Size, Data);           // выключение или watchdog не сработал
+}
+
+STATIC VOID SetReset (EFI_RESET_SYSTEM Fn)
+{
+  gRT->ResetSystem = Fn;
+  gRT->Hdr.CRC32 = 0;
+  gBS->CalculateCrc32 (&gRT->Hdr, gRT->Hdr.HeaderSize, &gRT->Hdr.CRC32);
+}
+
+// наш код живёт только до ExitBootServices: возвращаем старый указатель
+STATIC VOID EFIAPI RestoreReset (EFI_EVENT Event, VOID *Context)
+{
+  if (mOldReset != NULL) {
+    gRT->ResetSystem = mOldReset;
+  }
+}
+
 STATIC VOID EFIAPI Scan (EFI_EVENT Event, VOID *Context)
 {
+  // ставим из таймера: к этому моменту штатный reset-драйвер уже загружен
+  if (mOldReset == NULL && gRT->ResetSystem != NULL) {
+    mOldReset = gRT->ResetSystem;
+    SetReset (M168Reset);
+  }
+
   UINT32 Aon  = MmioRead32 (AON_EIC + EIC_DATA) & 0xFF;
   UINT32 Pmic = PmicRead (PMIC_EIC + EIC_DATA);
   UINT32 Now  = 0, New;
@@ -132,6 +194,8 @@ EFI_STATUS EFIAPI ButtonDxeEntry (EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *St)
   if (EFI_ERROR (Status)) {
     return Status;
   }
+  EFI_EVENT Exit;
+  gBS->CreateEvent (EVT_SIGNAL_EXIT_BOOT_SERVICES, TPL_CALLBACK, RestoreReset, NULL, &Exit);
   gBS->CreateEvent (EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK, Scan, NULL, &mTimer);
   return gBS->SetTimer (mTimer, TimerPeriodic, 500000);   // 50 мс
 }
