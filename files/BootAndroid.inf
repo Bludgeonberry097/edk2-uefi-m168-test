@@ -1,0 +1,33 @@
+[Defines]
+  INF_VERSION    = 0x00010019
+  BASE_NAME      = BootAndroid
+  FILE_GUID      = 9a6b1c44-2e1f-4b7a-8c35-a03c0de01682
+  MODULE_TYPE    = UEFI_APPLICATION
+  ENTRY_POINT    = BootAndroidEntry
+
+[Sources]
+  BootAndroid.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  ArmPkg/ArmPkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  SimpleInit.dec
+
+[LibraryClasses]
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+  BaseLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  CacheMaintenanceLib
+  ArmLib
+  FdtLib
+  DebugLib
+
+[Protocols]
+  gEfiBlockIoProtocolGuid
+  gEfiPartitionInfoProtocolGuid
+  gKernelFdtProtocolGuid

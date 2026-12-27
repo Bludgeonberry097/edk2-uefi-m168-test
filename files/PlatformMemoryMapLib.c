@@ -1,0 +1,57 @@
+#include <Library/BaseLib.h>
+#include <Library/PlatformMemoryMapLib.h>
+
+// SM-A032x, 2 ГБ: 0x80000000 - 0xFFFFFFFF.
+// Резервы взяты из стокового DTB (reserved-memory) и m168-overlay.dts.
+static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
+    /* MMIO: только то, что реально трогаем */
+    {"GICD",        0x14000000, 0x00020000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
+    {"GICR",        0x14040000, 0x00100000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
+    {"SDIO0/EMMC",  0x20600000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
+    {"DPU",         0x63000000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
+    {"DSI",         0x63100000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
+    {"AON EIC", 0x40210000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
+    {"ADI/PMIC", 0x41800000, 0x00010000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
+    {"UART1/DEBUG", 0x70100000, 0x00001000, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
+
+    /* DDR */
+    {"Sysdump (FW)", 0x80000000, 0x00002000, NoHob, MEM_RES, 0, Conv, UNCACHEABLE},
+    {"Low RAM", 0x80002000, 0x01fee000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"Reboot escrow", 0x81ff0000, 0x00010000, NoHob, MEM_RES, 0, Conv, UNCACHEABLE},
+    {"Main RAM 0", 0x82000000, 0x02000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"WCN+GNSS (FW)", 0x84000000, 0x00460000, NoHob, MEM_RES, 0, Conv, UNCACHEABLE},
+    {"Main RAM 1", 0x84460000, 0x00920000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"IQ+SIPC+CP (FW)", 0x84d80000, 0x09300000, NoHob, MEM_RES, 0, Conv, UNCACHEABLE},
+    {"Main RAM 2", 0x8e080000, 0x00f80000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"SecDebug+plog (FW)", 0x8f000000, 0x00b00000, NoHob, MEM_RES, 0, Conv, UNCACHEABLE},
+    {"Main RAM 2b", 0x8fb00000, 0x04500000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"SML+TOS+SH (FW)", 0x94000000, 0x02100000, NoHob, MEM_RES, 0, Conv, UNCACHEABLE},
+    {"Runtime Data", 0x96100000, 0x00080000, AddMem, SYS_MEM, SYS_MEM_CAP, RtData, WRITE_BACK_XN},
+    {"Runtime Code", 0x96180000, 0x00080000, AddMem, SYS_MEM, SYS_MEM_CAP, RtCode, WRITE_BACK_XN},
+    {"Main RAM 3", 0x96200000, 0x07e00000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"FrameBuffer", 0x9e000000, 0x01000000, AddMem, MEM_RES, WRITE_COMBINEABLE, Reserv, WRITE_THROUGH_XN},
+    {"Pre-FV RAM", 0x9f000000, 0x00800000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"FV Region", 0x9f800000, 0x00400000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
+    {"UEFI FD", 0x9fc00000, 0x00300000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+    {"SEC Heap", 0x9ff00000, 0x0008c000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
+    {"CPU Vectors", 0x9ff8c000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+    {"MMU PageTables", 0x9ff8d000, 0x00003000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
+    {"UEFI Stack", 0x9ff90000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
+    {"Free RSRV1", 0x9ffd0000, 0x00012000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"Capsule Header", 0x9ffe2000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED_XN},
+    {"Free RSRV2", 0x9ffe3000, 0x0001c000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"Info Blk", 0x9ffff000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+    {"DXE Heap", 0xa0000000, 0x2df00000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"M168 Log Ring", 0xcdf00000, 0x00100000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED_XN},
+    {"UEFI FD (High)", 0xce000000, 0x02000000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+    {"High RAM", 0xd0000000, 0x2f4ee000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"FB+ramoops (FW)", 0xff4ee000, 0x00ad2000, NoHob, MEM_RES, 0, Conv, UNCACHEABLE},
+    {"Top RAM", 0xfffc0000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+
+    {"Terminator", 0, 0, 0, 0, 0, 0, 0}
+};
+
+ARM_MEMORY_REGION_DESCRIPTOR_EX *GetPlatformMemoryMap()
+{
+  return gDeviceMemoryDescriptorEx;
+}
