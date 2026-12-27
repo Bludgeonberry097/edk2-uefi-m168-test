@@ -1,0 +1,37 @@
+name: Build UEFI for A03 Core (m168)
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [DEBUG, RELEASE]
+        default: DEBUG
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      MODE: ${{ inputs.mode || 'DEBUG' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential uuid-dev clang llvm lld acpica-tools \
+            gcc-aarch64-linux-gnu python-is-python3 python3-pil python3-git gettext p7zip-full
+      - name: Decrypt stock
+        env:
+          STOCK_PASS: ${{ secrets.STOCK_PASS }}
+        run: gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 -d stock.tar.gpg <<<"$STOCK_PASS" | tar x
+      - name: Build
+        run: bash build.sh "$MODE"
+      - name: Encrypt result
+        env:
+          STOCK_PASS: ${{ secrets.STOCK_PASS }}
+        run: cd out && 7z a -p"$STOCK_PASS" -mhe=on "../m168-uefi-$MODE.7z" . >/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m168-uefi-${{ env.MODE }}
+          path: m168-uefi-${{ env.MODE }}.7z
